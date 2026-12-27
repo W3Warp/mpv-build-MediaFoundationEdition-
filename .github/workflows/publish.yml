@@ -275,7 +275,6 @@ jobs:
 
   plan:
     name: Plan
-    needs: tests
     permissions:
       contents: read
     runs-on: ubuntu-26.04
