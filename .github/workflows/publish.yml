@@ -34,9 +34,9 @@ name: Publish binaries
 # row in the record matrix below. The android build lives in android.yml,
 # which ci.yml runs for pull requests too.
 #
-# Only main publishes: a dispatch on any other branch builds, records and
-# verifies everything stale (against the release main would have opened), then
-# opens no release, uploads no asset and pushes no manifest.
+# Only main publishes. A manual dispatch on another branch builds every
+# non-Apple target, then records and verifies stale groups without opening a
+# release, uploading assets or pushing a manifest.
 on:
   push:
     branches:
@@ -380,7 +380,9 @@ jobs:
   build-apple:
     name: Build apple ${{ matrix.name }}
     needs: plan
-    if: contains(needs.plan.outputs.stale_groups, ',apple,')
+    if: >-
+      contains(needs.plan.outputs.stale_groups, ',apple,')
+      && !(github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
     permissions:
       contents: read
     runs-on: macos-26
@@ -543,19 +545,23 @@ jobs:
   build-android:
     name: Build android
     needs: plan
-    if: contains(needs.plan.outputs.stale_groups, ',android,')
+    if: >-
+      contains(needs.plan.outputs.stale_groups, ',android,')
+      || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
     permissions:
       contents: read
     # The tarball legs only when libmpv-android is stale; the AAR always, from
     # this run's tarballs or the published ones artifacts.json pins.
     uses: ./.github/workflows/android.yml
     with:
-      natives: ${{ contains(needs.plan.outputs.stale_android, ',libmpv-android,') }}
+      natives: ${{ contains(needs.plan.outputs.stale_android, ',libmpv-android,') || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') }}
 
   build-linux:
     name: Build linux ${{ matrix.arch }}
     needs: plan
-    if: contains(needs.plan.outputs.stale_groups, ',linux,')
+    if: >-
+      contains(needs.plan.outputs.stale_groups, ',linux,')
+      || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
     permissions:
       contents: read
     # The aarch64 leg runs on GitHub's native arm runner: toolchain/linux.txt
@@ -608,7 +614,9 @@ jobs:
   build-windows:
     name: Build windows ${{ matrix.arch }}
     needs: plan
-    if: contains(needs.plan.outputs.stale_groups, ',windows,')
+    if: >-
+      contains(needs.plan.outputs.stale_groups, ',windows,')
+      || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
     permissions:
       contents: read
     # Both target arches cross-compile from an x86_64 host: winbuild's
