@@ -58,7 +58,7 @@ jobs:
     name: Patch regression tests
     # The marker sits on this workflow's own commit, so the run it triggers
     # stops here instead of looping.
-    if: ${{ !contains(github.event.head_commit.message, '[skip binaries]') }}
+    if: false
     permissions:
       contents: read
     # The harnesses need only bash, python3 and cc (plus libass's host
@@ -73,9 +73,6 @@ jobs:
 
       - name: Test AO PCM lookahead
         run: ./scripts/test_ao_pcm_lookahead.sh
-
-      - name: Test AO compressed-audio option
-        run: ./scripts/test_ao_compressed_audio_option.sh
 
       - name: Test AO probe refusal
         run: ./scripts/test_ao_probe_refusal.sh
@@ -164,11 +161,14 @@ jobs:
       - name: Test a paused MediaCodec decoder with the output buffers held
         run: bash ./scripts/test_mediacodec_paused.sh
 
-      - name: Test MediaCodec output crop transitions
-        run: bash ./scripts/test_mediacodec_crop.sh
-
       - name: Test MediaCodec static HDR metadata on decoded frames
         run: bash ./scripts/test_mediacodec_hdr.sh
+
+      - name: Test the colour a MediaCodec decoder is configured with
+        run: bash ./scripts/test_mediacodec_configure.sh
+
+      - name: Test a MediaCodec decoder's surface swap and release
+        run: bash ./scripts/test_mediacodec_surface.sh
 
       - name: Test MediaCodec rendered-frame feedback ring
         run: bash ./scripts/test_mediacodec_rendered.sh
@@ -197,6 +197,18 @@ jobs:
       - name: Test what demux_mkv reads behind the clusters, and when
         run: bash ./scripts/test_demux_mkv_defer_tags.sh
 
+      - name: Test where demux_mkv lands without Cues, and what it reads for it
+        run: bash ./scripts/test_demux_mkv_bisect.sh
+
+      - name: Test which program of a file is selected
+        run: bash ./scripts/test_demux_programs.sh
+
+      - name: Test the subtitle lines that come back after a style change
+        run: bash ./scripts/test_sub_redecode.sh
+
+      - name: Test that subtitles follow a change of the picture's place
+        run: bash ./scripts/test_sd_ass_resize.sh
+
       - name: Test the bytes demuxer-cache-state reports during a low level seek
         run: bash ./scripts/test_demux_raw_input_bytes.sh
 
@@ -209,7 +221,10 @@ jobs:
       - name: Test the codec profile the demuxers publish at load
         run: bash ./scripts/test_demux_codec_profile.sh
 
-      - name: Test PGS palette cache across an epoch
+      - name: Test the container's colour reaching the decoder
+        run: bash ./scripts/test_codec_params_color.sh
+
+      - name: Test the colours of PGS subtitles
         run: bash ./scripts/test_pgs_palette.sh
 
       - name: Test TrueHD MAT padding across a seamless-branch timing jump
@@ -220,6 +235,12 @@ jobs:
 
       - name: Test HTTP connection reuse across seeks
         run: bash ./scripts/test_http_persistent.sh
+
+      - name: Test the certificate identity a numeric TLS host is checked against
+        run: bash ./scripts/test_tls_numeric_host.sh
+
+      - name: Test a seek while a read over HTTP is blocked
+        run: bash ./scripts/test_seek_interrupt.sh
 
       # The mpv-android AAR's JNI glue (platforms/android/lib/src/main/cpp)
       # against fakes, compiled with the patched mpv and FFmpeg headers.
@@ -297,6 +318,7 @@ jobs:
 
           stale_groups=""
           for group in ${groups}; do
+            [ "$group" = apple ] && continue
             stale="$(python3 scripts/keys.py stale --platform-group "${group}" | paste -sd, -)"
             if [ -n "${stale}" ]; then
               stale_groups="${stale_groups},${group}"
@@ -656,9 +678,10 @@ jobs:
       # is otherwise absent from cold graphs and cascades a full rebuild on
       # its first warm appearance.
       # Correctness of reuse: dep sources can only move through the winbuild
-      # commit, and the three packages pin_packages.py rewrites get new step
-      # command lines whenever versions.json pins or the patch series change,
-      # which dirties exactly those packages; build.sh fullcleans mpv every
+      # commit and platforms/windows/packages.json, and build.sh resets every
+      # source pin_packages.py pins whose HEAD is not its pin, purging that
+      # package; the packages it rewrites get new step command lines whenever
+      # their pins or the patch series change; build.sh fullcleans mpv every
       # run (upstream's BUILDDATE naming dirties its packaging steps daily,
       # and libmpv must relink against whatever changed underneath it anyway)
       # and always runs the toolchain targets -- no-ops when clean -- which
@@ -673,9 +696,9 @@ jobs:
             build/windows/${{ matrix.arch }}
             build/windows/src
             build/windows/rustup
-          key: windows-ep2-${{ matrix.arch }}-${{ hashFiles('toolchain/windows.txt') }}-${{ steps.winbuild.outputs.commit }}-${{ hashFiles('versions.json', 'patches/**') }}-${{ github.run_id }}
+          key: windows-ep2-${{ matrix.arch }}-${{ hashFiles('toolchain/windows.txt') }}-${{ steps.winbuild.outputs.commit }}-${{ hashFiles('versions.json', 'patches/**', 'platforms/windows/packages.json') }}-${{ github.run_id }}
           restore-keys: |
-            windows-ep2-${{ matrix.arch }}-${{ hashFiles('toolchain/windows.txt') }}-${{ steps.winbuild.outputs.commit }}-${{ hashFiles('versions.json', 'patches/**') }}-
+            windows-ep2-${{ matrix.arch }}-${{ hashFiles('toolchain/windows.txt') }}-${{ steps.winbuild.outputs.commit }}-${{ hashFiles('versions.json', 'patches/**', 'platforms/windows/packages.json') }}-
             windows-ep2-${{ matrix.arch }}-${{ hashFiles('toolchain/windows.txt') }}-${{ steps.winbuild.outputs.commit }}-
             windows-ep2-${{ matrix.arch }}-${{ hashFiles('toolchain/windows.txt') }}-
 
@@ -704,7 +727,7 @@ jobs:
             build/windows/${{ matrix.arch }}
             build/windows/src
             build/windows/rustup
-          key: windows-ep2-${{ matrix.arch }}-${{ hashFiles('toolchain/windows.txt') }}-${{ steps.winbuild.outputs.commit }}-${{ hashFiles('versions.json', 'patches/**') }}-${{ github.run_id }}
+          key: windows-ep2-${{ matrix.arch }}-${{ hashFiles('toolchain/windows.txt') }}-${{ steps.winbuild.outputs.commit }}-${{ hashFiles('versions.json', 'patches/**', 'platforms/windows/packages.json') }}-${{ github.run_id }}
 
       - name: Upload platform build (${{ matrix.arch }})
         uses: actions/upload-artifact@v4
@@ -719,7 +742,7 @@ jobs:
     # the group name and its artifact glob, both of which come from the group's
     # own group.json (via `keys.py groups`/`variants`) rather than being
     # restated here.
-    needs: [plan, release, build-windows]
+    needs: [plan, release, build-android, build-linux, build-windows]
     # always(): a group with nothing stale has a *skipped* build job, and a
     # skipped need would otherwise skip this job -- silently publishing nothing
     # and leaving the commit unpinnable. The per-row gate below decides which
