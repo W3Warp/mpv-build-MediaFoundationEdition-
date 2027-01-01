@@ -223,10 +223,16 @@ PATCHES_ROOT = Path("patches")
 
 CHECKSUM_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 
-# Where this repository's GitHub releases serve their assets: every group's
-# legacy `binaries-<group>` base and every per-run release live under it.
-REPOSITORY_URL = "https://github.com/edde746/mpv-build"
+# GitHub Actions identifies the repository that owns the current run's release.
+# Keep the upstream repository as the local default and as a valid origin for
+# assets inherited by forks.
+UPSTREAM_REPOSITORY_URL = "https://github.com/edde746/mpv-build"
+REPOSITORY_PATH = os.environ.get("GITHUB_REPOSITORY", "edde746/mpv-build")
+REPOSITORY_URL = f"https://github.com/{REPOSITORY_PATH}"
 DOWNLOAD_BASE = f"{REPOSITORY_URL}/releases/download"
+KNOWN_DOWNLOAD_BASES = tuple(
+    dict.fromkeys((DOWNLOAD_BASE, f"{UPSTREAM_REPOSITORY_URL}/releases/download"))
+)
 # A publish run's own release: `binaries-` and the first 12 hex characters of
 # the commit it built. The legacy group releases never match.
 RUN_RELEASE_RE = re.compile(r"\Abinaries-[0-9a-f]{12}\Z")
@@ -727,11 +733,17 @@ def run_release_base(release: str | None) -> str:
 
 
 def release_of_base(base: str) -> str:
-    """The release tag a download base serves; refuses a base outside this repository."""
-    tag = base.removeprefix(DOWNLOAD_BASE + "/")
-    if tag == base or not tag or "/" in tag:
-        raise SystemExit(f"{base!r} is not a release download base of {REPOSITORY_URL}")
-    return tag
+    """The release tag a download base serves, for this repo or inherited upstream assets."""
+    for download_base in KNOWN_DOWNLOAD_BASES:
+        prefix = download_base + "/"
+        if base.startswith(prefix):
+            tag = base[len(prefix):]
+            if tag and "/" not in tag:
+                return tag
+    raise SystemExit(
+        f"{base!r} is not a release download base of {REPOSITORY_URL} "
+        f"or {UPSTREAM_REPOSITORY_URL}"
+    )
 
 
 def asset_location(section: dict, recorded) -> str:
@@ -752,18 +764,22 @@ def _location_problems(label: str, recorded) -> list[str]:
 
     Only the record verbs write the field, always naming their run's release;
     anything else would point an asset at a legacy group release, which takes
-    no new assets, or outside this repository.
+    no new assets, or outside this repository and its upstream.
     """
     if not isinstance(recorded, dict) or "assetBase" not in recorded:
         return []
     base = recorded["assetBase"]
-    prefix = DOWNLOAD_BASE + "/"
-    if (
-        not isinstance(base, str)
-        or not base.startswith(prefix)
-        or not RUN_RELEASE_RE.match(base[len(prefix):])
-    ):
-        return [f"{label}: assetBase {base!r} is not a per-run release of {REPOSITORY_URL}"]
+    for download_base in KNOWN_DOWNLOAD_BASES:
+        prefix = download_base + "/"
+        if isinstance(base, str) and base.startswith(prefix):
+            if RUN_RELEASE_RE.match(base[len(prefix):]):
+                return []
+            break
+    else:
+        return [
+            f"{label}: assetBase {base!r} is not a per-run release of "
+            f"{REPOSITORY_URL} or {UPSTREAM_REPOSITORY_URL}"
+        ]
     return []
 
 

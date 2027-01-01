@@ -36,6 +36,7 @@ def check(condition, message):
 
 def run(repo, *args, expect=0, env=None):
     environment = dict(os.environ)
+    environment["GITHUB_REPOSITORY"] = "edde746/mpv-build"
     if env:
         environment.update(env)
     result = subprocess.run(
@@ -65,6 +66,8 @@ ASSET_BASE = "https://github.com/edde746/mpv-build/releases/download/binaries-ap
 # The publish run the record verbs stamp in these scenarios, and a later one.
 RUN_RELEASE = "binaries-0123456789ab"
 RUN_BASE = f"https://github.com/edde746/mpv-build/releases/download/{RUN_RELEASE}"
+FORK_REPOSITORY = "W3Warp/mpv-build-MediaFoundationEdition-"
+FORK_RUN_BASE = f"https://github.com/{FORK_REPOSITORY}/releases/download/{RUN_RELEASE}"
 LATER_RELEASE = "binaries-ba9876543210"
 LATER_BASE = f"https://github.com/edde746/mpv-build/releases/download/{LATER_RELEASE}"
 
@@ -838,6 +841,7 @@ with tempfile.TemporaryDirectory() as tmp:
     result = run(
         repo, "record-platform", "--platform-group", "android",
         "--platform", "arm64-v8a", "--release-dir", "dist/release", "--release", RUN_RELEASE,
+        env={"GITHUB_REPOSITORY": FORK_REPOSITORY},
     )
     arm64_asset = f"libmpv-android-{key}-arm64-v8a.tar.gz"
     check(arm64_asset in result.stdout, "the unkeyed tarball is renamed by content")
@@ -850,23 +854,41 @@ with tempfile.TemporaryDirectory() as tmp:
         recorded["checksum"] == hashlib.sha256(b"arm64 bytes").hexdigest(),
         "the recorded checksum is the sha256 of the asset file",
     )
-    check(recorded["assetBase"] == RUN_BASE, f"the asset is recorded in its run's release: {recorded}")
+    check(
+        recorded["assetBase"] == FORK_RUN_BASE,
+        f"the fork's asset is recorded in its run's release: {recorded}",
+    )
     check(
         run(repo, "stale", "--platform-group", "android").stdout.split() == ["libmpv-android"],
         "a partially recorded artifact is still stale",
     )
-    run(repo, "verify", "--platform-group", "android", expect=1)
+    run(
+        repo, "verify", "--platform-group", "android", expect=1,
+        env={"GITHUB_REPOSITORY": FORK_REPOSITORY},
+    )
 
     (release / f"libmpv-android-{key}-x86_64.tar.gz").write_bytes(b"x86_64 bytes")
     run(
         repo, "record-platform", "--platform-group", "android",
         "--platform", "x86_64", "--release-dir", "dist/release", "--release", RUN_RELEASE,
+        env={"GITHUB_REPOSITORY": FORK_REPOSITORY},
     )
     check(
-        run(repo, "stale", "--platform-group", "android").stdout.strip() == "",
+        run(
+            repo, "stale", "--platform-group", "android",
+            env={"GITHUB_REPOSITORY": FORK_REPOSITORY},
+        ).stdout.strip() == "",
         "nothing is stale once every variant is recorded",
     )
-    run(repo, "verify", "--platform-group", "android")
+    run(repo, "verify", "--platform-group", "android", env={"GITHUB_REPOSITORY": FORK_REPOSITORY})
+    # A fork can own new artifacts while keeping older assets served by upstream.
+    manifest = manifest_of(repo)
+    entry = manifest["platforms"]["android"]["libraries"]["libmpv-android"]
+    entry["prebuilt"]["x86_64"]["assetBase"] = RUN_BASE
+    (repo / "artifacts.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    run(repo, "verify", "--platform-group", "android", env={"GITHUB_REPOSITORY": FORK_REPOSITORY})
     check(
         manifest_of(repo)["platforms"]["android"]["assetBase"]
         == GROUP_JSON["assetBase"],
@@ -905,6 +927,7 @@ with tempfile.TemporaryDirectory() as tmp:
         )
         result = run(repo, "verify", "--platform-group", "android", expect=1)
         check("is not a per-run release" in result.stdout, f"assetBase {bad_base} is reported: {result.stdout}")
+    entry["prebuilt"]["arm64-v8a"]["assetBase"] = RUN_BASE
     entry["prebuilt"]["x86_64"]["assetBase"] = RUN_BASE
     (repo / "artifacts.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
