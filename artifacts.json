@@ -282,24 +282,24 @@
           "prebuilt": {
             "aarch64": {
               "asset": "libmpv-windows-61f5f8bd0d5c-aarch64.zip",
-              "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-8f08213f81a0",
+              "assetBase": "https://github.com/W3Warp/mpv-build-MediaFoundationEdition-/releases/download/binaries-8f08213f81a0",
               "checksum": "1baa629b00aa5b7def27c695c6e3303fa46350c0db29187c7acd9c48f07b05c0"
             },
             "x86_64": {
               "asset": "libmpv-windows-61f5f8bd0d5c-x86_64.zip",
-              "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-8f08213f81a0",
+              "assetBase": "https://github.com/W3Warp/mpv-build-MediaFoundationEdition-/releases/download/binaries-8f08213f81a0",
               "checksum": "20fe4b304c91bc1fc6e88d720d14983f558f01571b42487ef6bbf303bbd7e584"
             }
           },
           "symbols": {
             "aarch64": {
               "asset": "libmpv-windows-61f5f8bd0d5c-aarch64-symbols.zip",
-              "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-8f08213f81a0",
+              "assetBase": "https://github.com/W3Warp/mpv-build-MediaFoundationEdition-/releases/download/binaries-8f08213f81a0",
               "checksum": "ff455a45372fae43d1bad756cf4e97da16b3473c3436f06388545bc9169c4da3"
             },
             "x86_64": {
               "asset": "libmpv-windows-61f5f8bd0d5c-x86_64-symbols.zip",
-              "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-8f08213f81a0",
+              "assetBase": "https://github.com/W3Warp/mpv-build-MediaFoundationEdition-/releases/download/binaries-8f08213f81a0",
               "checksum": "017bf97481119d71dbf68138cb7e84371ed6d30c593da495be1779d7e91598de"
             }
           }
